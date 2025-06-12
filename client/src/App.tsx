@@ -2,16 +2,16 @@
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
 
+const models = ["gpt-4.1-2025-04-14", "o3-2025-04-16", "gpt-4o-2024-08-06"];
+
 function App() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [selectedModel, setSelectedModel] = useState("gpt-3.5-turbo");
+  const [selectedModel, setSelectedModel] = useState(models[0]);
   const [tools, setTools] = useState("");
   const [toolChoice, setToolChoice] = useState("auto");
   const messagesEndRef = useRef(null);
-
-  const models = ["gpt-4.1-2025-04-14", "o3-2025-04-16", "gpt-4o-2024-08-06"];
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -79,18 +79,31 @@ function App() {
     <div className="h-screen flex flex-col bg-gray-900">
       <div className="flex-1 flex flex-col max-w-6xl mx-auto w-full p-5">
         <div className="bg-slate-950 text-white p-5 rounded-t-lg shadow-md">
-          <div className="mt-3">
-            <select
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              className="ml-2 px-3 py-2 rounded border border-gray-600 bg-gray-800 text-gray-100 text-sm"
-            >
-              {models.map((model) => (
-                <option key={model} value={model}>
-                  {model}
-                </option>
-              ))}
-            </select>
+          <div className="flex gap-4 items-center">
+            <div>
+              <label className="text-sm font-medium">Model:</label>
+              <select
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                className="ml-2 px-3 py-2 rounded border border-gray-600 bg-gray-800 text-gray-100 text-sm"
+              >
+                {models.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-sm font-medium">Tool:</label>
+              <select
+                value={toolChoice}
+                onChange={(e) => setToolChoice(e.target.value)}
+                className="ml-2 px-3 py-2 rounded border border-gray-600 bg-gray-700 text-gray-100 text-sm"
+              >
+                <option value="none">none</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -98,13 +111,18 @@ function App() {
           {messages.map((message, index) => (
             <div
               key={index}
-              className={`mb-5 p-4 rounded-lg max-w-[80%] ${
+              className={`inline-block mb-5 p-4 rounded-lg ${
                 message.role === "user"
-                  ? "bg-blue-500 text-white ml-auto text-right"
+                  ? "bg-blue-500 text-white ml-auto"
                   : message.role === "assistant"
-                  ? "bg-gray-700 text-gray-200"
-                  : "bg-red-500 text-white text-center max-w-full mx-auto"
+                  ? "bg-gray-700 text-gray-200 mr-auto"
+                  : "bg-red-500 text-white mx-auto"
               }`}
+              style={{
+                display: "table",
+                marginLeft: message.role === "user" ? "auto" : undefined,
+                marginRight: message.role === "assistant" ? "auto" : undefined,
+              }}
             >
               <div className="font-bold mb-1 text-xs uppercase">
                 {message.role}
@@ -120,19 +138,6 @@ function App() {
             </div>
           )}
           <div ref={messagesEndRef} />
-        </div>
-
-        <div className="mt-5 p-4 bg-gray-800 rounded">
-          <div>
-            <label className="text-sm font-medium text-gray-100">Tool:</label>
-            <select
-              value={toolChoice}
-              onChange={(e) => setToolChoice(e.target.value)}
-              className="ml-2 px-3 py-2 rounded border border-gray-600 bg-gray-700 text-gray-100 text-sm"
-            >
-              <option value="none">none</option>
-            </select>
-          </div>
         </div>
 
         <form
