@@ -30,42 +30,127 @@ function App() {
     setInput("");
     setLoading(true);
 
+    // Add assistant message with loading indicator that will be replaced with streaming content
+    const assistantMessage = { role: "assistant", content: "..." };
+    setMessages((prev) => [...prev, assistantMessage]);
+
     try {
       let parsedTools = null;
       if (tools.trim()) {
         try {
           parsedTools = JSON.parse(tools);
         } catch (err) {
-          setMessages((prev) => [
-            ...prev,
-            {
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
               role: "system",
               content: "Error: Invalid JSON in tools configuration",
-            },
-          ]);
+            };
+            return updated;
+          });
           setLoading(false);
           return;
         }
       }
 
-      const response = await axios.post("http://localhost:3001/api/chat", {
-        messages: [...messages, userMessage],
-        model: selectedModel,
-        tools: parsedTools,
-        toolChoice:
-          toolChoice === "auto" ? "auto" : parsedTools ? toolChoice : null,
+      const response = await fetch("http://localhost:3001/api/chat/stream", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messages: [...messages, userMessage],
+          model: selectedModel,
+          tools: parsedTools,
+          toolChoice:
+            toolChoice === "auto" ? "auto" : parsedTools ? toolChoice : null,
+        }),
       });
 
-      const assistantMessage = response.data.choices[0].message;
-      setMessages((prev) => [...prev, assistantMessage]);
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let streamedContent = "";
+      let buffer = "";
+
+      const processSSEData = (data) => {
+        if (data === "[DONE]") {
+          reader.cancel();
+          setLoading(false);
+          return;
+        }
+
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed.content) {
+            streamedContent += parsed.content;
+            setMessages((prev) => {
+              const updated = [...prev];
+              updated[updated.length - 1] = {
+                role: "assistant",
+                content: streamedContent,
+              };
+              return updated;
+            });
+          }
+          if (parsed.error) {
+            throw new Error(parsed.error);
+          }
+        } catch (parseError) {
+          console.error("Error parsing SSE data:", parseError);
+        }
+      };
+
+      const readStream = async () => {
+        try {
+          const { value, done } = await reader.read();
+          
+          if (done) {
+            if (buffer.trim()) {
+              const line = buffer.trim();
+              if (line.startsWith("data: ")) {
+                processSSEData(line.slice(6));
+              }
+            }
+            setLoading(false);
+            return;
+          }
+
+          const chunk = decoder.decode(value, { stream: true });
+          buffer += chunk;
+          
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          lines.forEach(line => {
+            const trimmedLine = line.trim();
+            if (trimmedLine.startsWith("data: ")) {
+              processSSEData(trimmedLine.slice(6));
+            }
+          });
+
+          // Schedule next read
+          readStream();
+        } catch (error) {
+          console.error("Stream reading error:", error);
+          setLoading(false);
+        }
+      };
+
+      // Start reading the stream
+      readStream();
     } catch (error) {
-      setMessages((prev) => [
-        ...prev,
-        {
+      setMessages((prev) => {
+        const updated = [...prev];
+        updated[updated.length - 1] = {
           role: "system",
-          content: `Error: ${error.response?.data?.error || error.message}`,
-        },
-      ]);
+          content: `Error: ${error.message}`,
+        };
+        return updated;
+      });
     } finally {
       setLoading(false);
     }
@@ -132,11 +217,6 @@ function App() {
               </div>
             </div>
           ))}
-          {loading && (
-            <div className="text-center p-5 text-gray-400">
-              AI is thinking...
-            </div>
-          )}
           <div ref={messagesEndRef} />
         </div>
 
