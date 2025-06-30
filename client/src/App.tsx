@@ -11,6 +11,17 @@ function App() {
   const [selectedModel, setSelectedModel] = useState(models[0]);
   const [tools, setTools] = useState("");
   const [toolChoice, setToolChoice] = useState("auto");
+  const [modelParameters, setModelParameters] = useState({
+    temperature: 1.0,
+    top_p: 1.0,
+    max_tokens: null,
+    frequency_penalty: 0,
+    presence_penalty: 0,
+    seed: null,
+  });
+  const [systemPrompt, setSystemPrompt] = useState("");
+  const [useStructuredOutput, setUseStructuredOutput] = useState(false);
+  const [responseSchema, setResponseSchema] = useState("");
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -53,17 +64,41 @@ function App() {
         }
       }
 
+      let parsedSchema = null;
+      if (useStructuredOutput && responseSchema.trim()) {
+        try {
+          parsedSchema = JSON.parse(responseSchema);
+        } catch (err) {
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              role: "system",
+              content: "Error: Invalid JSON in response schema",
+            };
+            return updated;
+          });
+          setLoading(false);
+          return;
+        }
+      }
+
       const response = await fetch("http://localhost:3001/api/chat/stream", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          messages: [...messages, userMessage],
+          messages: [
+            ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
+            ...messages, 
+            userMessage
+          ],
           model: selectedModel,
           tools: parsedTools,
           toolChoice:
             toolChoice === "auto" ? "auto" : parsedTools ? toolChoice : null,
+          ...modelParameters,
+          ...(parsedSchema ? { response_format: { type: "json_schema", json_schema: parsedSchema } } : {}),
         }),
       });
 
@@ -162,9 +197,9 @@ function App() {
 
   return (
     <div className="h-screen flex flex-col bg-gray-900">
-      <div className="flex-1 flex flex-col max-w-6xl mx-auto w-full p-5">
-        <div className="bg-slate-950 text-white p-5 rounded-t-lg shadow-md">
-          <div className="flex gap-4 items-center">
+      <div className="flex-1 flex flex-col max-w-6xl mx-auto w-full p-5 overflow-hidden">
+        <div className="bg-slate-950 text-white p-5 shadow-md flex-shrink-0">
+          <div className="flex gap-4 items-center mb-4">
             <div>
               <label className="text-sm font-medium">Model:</label>
               <select
@@ -190,9 +225,162 @@ function App() {
               </select>
             </div>
           </div>
+          
+          <div className="mb-4 pt-4 border-t border-gray-700">
+            <label className="block text-sm text-gray-400 mb-2">
+              System Prompt
+            </label>
+            <textarea
+              value={systemPrompt}
+              onChange={(e) => setSystemPrompt(e.target.value)}
+              placeholder="Enter a system prompt to set the assistant's behavior..."
+              className="w-full px-3 py-2 text-sm bg-gray-700 text-gray-300 border border-gray-600 rounded resize-y min-h-[60px]"
+            />
+          </div>
+
+          <div className="mb-4">
+            <div className="flex items-center gap-2 mb-2">
+              <input
+                type="checkbox"
+                id="structured-output"
+                checked={useStructuredOutput}
+                onChange={(e) => setUseStructuredOutput(e.target.checked)}
+                className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
+              />
+              <label htmlFor="structured-output" className="text-sm text-gray-400">
+                Use Structured Output (JSON Schema)
+              </label>
+            </div>
+            {useStructuredOutput && (
+              <textarea
+                value={responseSchema}
+                onChange={(e) => setResponseSchema(e.target.value)}
+                placeholder='{"name": "response", "schema": {"type": "object", "properties": {...}}}'
+                className="w-full px-3 py-2 text-sm bg-gray-700 text-gray-300 border border-gray-600 rounded resize-y min-h-[80px] font-mono"
+              />
+            )}
+          </div>
+          
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">
+                Temperature: {modelParameters.temperature}
+              </label>
+              <input
+                type="range"
+                min="0"
+                max="2"
+                step="0.1"
+                value={modelParameters.temperature}
+                onChange={(e) =>
+                  setModelParameters({
+                    ...modelParameters,
+                    temperature: parseFloat(e.target.value),
+                  })
+                }
+                className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">
+                Top P: {modelParameters.top_p}
+              </label>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={modelParameters.top_p}
+                onChange={(e) =>
+                  setModelParameters({
+                    ...modelParameters,
+                    top_p: parseFloat(e.target.value),
+                  })
+                }
+                className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">
+                Max Tokens
+              </label>
+              <input
+                type="number"
+                placeholder="None"
+                value={modelParameters.max_tokens || ""}
+                onChange={(e) =>
+                  setModelParameters({
+                    ...modelParameters,
+                    max_tokens: e.target.value ? parseInt(e.target.value) : null,
+                  })
+                }
+                className="w-full px-2 py-1 text-sm bg-gray-700 text-gray-300 border border-gray-600 rounded"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">
+                Frequency Penalty: {modelParameters.frequency_penalty}
+              </label>
+              <input
+                type="range"
+                min="-2"
+                max="2"
+                step="0.1"
+                value={modelParameters.frequency_penalty}
+                onChange={(e) =>
+                  setModelParameters({
+                    ...modelParameters,
+                    frequency_penalty: parseFloat(e.target.value),
+                  })
+                }
+                className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">
+                Presence Penalty: {modelParameters.presence_penalty}
+              </label>
+              <input
+                type="range"
+                min="-2"
+                max="2"
+                step="0.1"
+                value={modelParameters.presence_penalty}
+                onChange={(e) =>
+                  setModelParameters({
+                    ...modelParameters,
+                    presence_penalty: parseFloat(e.target.value),
+                  })
+                }
+                className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">
+                Seed
+              </label>
+              <input
+                type="number"
+                placeholder="None"
+                value={modelParameters.seed || ""}
+                onChange={(e) =>
+                  setModelParameters({
+                    ...modelParameters,
+                    seed: e.target.value ? parseInt(e.target.value) : null,
+                  })
+                }
+                className="w-full px-2 py-1 text-sm bg-gray-700 text-gray-300 border border-gray-600 rounded"
+              />
+            </div>
+          </div>
         </div>
 
-        <div className="flex-1 bg-gray-800 overflow-y-auto p-5 shadow-md">
+        <div className="flex-1 bg-gray-800 overflow-y-auto overflow-x-hidden p-5 shadow-md min-h-0 scrollbar-thin scrollbar-thumb-gray-600 scrollbar-track-gray-800">
           {messages.map((message, index) => (
             <div
               key={index}
@@ -222,7 +410,7 @@ function App() {
 
         <form
           onSubmit={handleSubmit}
-          className="flex gap-3 p-5 bg-gray-800 rounded-b-lg shadow-md"
+          className="flex gap-3 p-5 bg-gray-800 shadow-md flex-shrink-0"
         >
           <textarea
             value={input}
