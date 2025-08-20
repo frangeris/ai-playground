@@ -64,10 +64,10 @@ function App() {
         }
       }
 
-      let parsedSchema = null;
+      let parsedSchema = { name: "test_schema", schema: null };
       if (useStructuredOutput && responseSchema.trim()) {
         try {
-          parsedSchema = JSON.parse(responseSchema);
+          parsedSchema.schema = JSON.parse(responseSchema);
         } catch (err) {
           setMessages((prev) => {
             const updated = [...prev];
@@ -89,16 +89,25 @@ function App() {
         },
         body: JSON.stringify({
           messages: [
-            ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
-            ...messages, 
-            userMessage
+            ...(systemPrompt
+              ? [{ role: "system", content: systemPrompt }]
+              : []),
+            ...messages,
+            userMessage,
           ],
           model: selectedModel,
           tools: parsedTools,
           toolChoice:
             toolChoice === "auto" ? "auto" : parsedTools ? toolChoice : null,
           ...modelParameters,
-          ...(parsedSchema ? { response_format: { type: "json_schema", json_schema: parsedSchema } } : {}),
+          ...(parsedSchema
+            ? {
+                response_format: {
+                  type: "json_schema",
+                  json_schema: parsedSchema,
+                },
+              }
+            : {}),
         }),
       });
 
@@ -142,7 +151,7 @@ function App() {
       const readStream = async () => {
         try {
           const { value, done } = await reader.read();
-          
+
           if (done) {
             if (buffer.trim()) {
               const line = buffer.trim();
@@ -156,11 +165,11 @@ function App() {
 
           const chunk = decoder.decode(value, { stream: true });
           buffer += chunk;
-          
+
           const lines = buffer.split("\n");
           buffer = lines.pop() || "";
 
-          lines.forEach(line => {
+          lines.forEach((line) => {
             const trimmedLine = line.trim();
             if (trimmedLine.startsWith("data: ")) {
               processSSEData(trimmedLine.slice(6));
@@ -225,7 +234,7 @@ function App() {
               </select>
             </div>
           </div>
-          
+
           <div className="mb-4 pt-4 border-t border-gray-700">
             <label className="block text-sm text-gray-400 mb-2">
               System Prompt
@@ -247,7 +256,10 @@ function App() {
                 onChange={(e) => setUseStructuredOutput(e.target.checked)}
                 className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
               />
-              <label htmlFor="structured-output" className="text-sm text-gray-400">
+              <label
+                htmlFor="structured-output"
+                className="text-sm text-gray-400"
+              >
                 Use Structured Output (JSON Schema)
               </label>
             </div>
@@ -260,7 +272,7 @@ function App() {
               />
             )}
           </div>
-          
+
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs text-gray-400 mb-1">
@@ -313,7 +325,9 @@ function App() {
                 onChange={(e) =>
                   setModelParameters({
                     ...modelParameters,
-                    max_tokens: e.target.value ? parseInt(e.target.value) : null,
+                    max_tokens: e.target.value
+                      ? parseInt(e.target.value)
+                      : null,
                   })
                 }
                 className="w-full px-2 py-1 text-sm bg-gray-700 text-gray-300 border border-gray-600 rounded"
@@ -361,9 +375,7 @@ function App() {
             </div>
 
             <div>
-              <label className="block text-xs text-gray-400 mb-1">
-                Seed
-              </label>
+              <label className="block text-xs text-gray-400 mb-1">Seed</label>
               <input
                 type="number"
                 placeholder="None"

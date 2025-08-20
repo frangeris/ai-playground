@@ -1,4 +1,4 @@
-import express from "express";
+import express, { response } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import OpenAI from "openai";
@@ -15,36 +15,11 @@ const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
 
-// Regular chat endpoint (non-streaming)
-app.post("/api/chat", async (req, res) => {
-  try {
-    const { messages, model, tools, toolChoice, response_format, ...rest } = req.body;
-
-    const params = {
-      model,
-      messages,
-      // tools,
-      // tool_choice: toolChoice,
-    };
-
-    if (response_format) {
-      params.response_format = response_format;
-    }
-
-    const payload = { ...params, ...rest };
-    const completion = await openai.chat.completions.create(payload);
-
-    res.json(completion);
-  } catch (error) {
-    console.error("OpenAI API error:", error);
-    res.status(500).json({ error: error.message });
-  }
-});
-
 // Streaming chat endpoint
 app.post("/api/chat/stream", async (req, res) => {
   try {
-    const { messages, model, tools, toolChoice, response_format, ...rest } = req.body;
+    const { messages, model, tools, toolChoice, response_format, ...rest } =
+      req.body;
 
     // Set headers for SSE
     res.setHeader("Content-Type", "text/event-stream");
@@ -58,13 +33,12 @@ app.post("/api/chat/stream", async (req, res) => {
       // tools,
       // tool_choice: toolChoice,
     };
-    
+
     if (response_format) {
       params.response_format = response_format;
     }
-    
+
     const payload = { ...params, ...rest };
-    console.log(payload);
     const stream = await openai.chat.completions.create(payload);
     for await (const chunk of stream) {
       const content = chunk.choices[0]?.delta?.content || "";
