@@ -1,4 +1,4 @@
-import express, { response } from "express";
+import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import OpenAI from "openai";
@@ -30,15 +30,13 @@ app.post("/api/chat/stream", async (req, res) => {
       model,
       messages,
       stream: true,
-      // tools,
-      // tool_choice: toolChoice,
     };
 
-    if (response_format) {
+    if (response_format && response_format.json_schema?.schema) {
       params.response_format = response_format;
     }
 
-    const payload = { ...params, ...rest };
+    const payload = { ...params };
     const stream = await openai.chat.completions.create(payload);
     for await (const chunk of stream) {
       const content = chunk.choices[0]?.delta?.content || "";

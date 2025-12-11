@@ -1,6 +1,5 @@
 // @ts-nocheck
 import { useState, useRef, useEffect } from "react";
-import axios from "axios";
 
 const models = ["gpt-4.1-2025-04-14", "o3-2025-04-16", "gpt-4o-2024-08-06"];
 
@@ -9,8 +8,6 @@ function App() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedModel, setSelectedModel] = useState(models[0]);
-  const [tools, setTools] = useState("");
-  const [toolChoice, setToolChoice] = useState("auto");
   const [modelParameters, setModelParameters] = useState({
     temperature: 1.0,
     top_p: 1.0,
@@ -46,24 +43,6 @@ function App() {
     setMessages((prev) => [...prev, assistantMessage]);
 
     try {
-      let parsedTools = null;
-      if (tools.trim()) {
-        try {
-          parsedTools = JSON.parse(tools);
-        } catch (err) {
-          setMessages((prev) => {
-            const updated = [...prev];
-            updated[updated.length - 1] = {
-              role: "system",
-              content: "Error: Invalid JSON in tools configuration",
-            };
-            return updated;
-          });
-          setLoading(false);
-          return;
-        }
-      }
-
       let parsedSchema = { name: "test_schema", schema: null };
       if (useStructuredOutput && responseSchema.trim()) {
         try {
@@ -96,9 +75,6 @@ function App() {
             userMessage,
           ],
           model: selectedModel,
-          tools: parsedTools,
-          toolChoice:
-            toolChoice === "auto" ? "auto" : parsedTools ? toolChoice : null,
           ...modelParameters,
           ...(parsedSchema
             ? {
@@ -221,16 +197,6 @@ function App() {
                     {model}
                   </option>
                 ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-sm font-medium">Tool:</label>
-              <select
-                value={toolChoice}
-                onChange={(e) => setToolChoice(e.target.value)}
-                className="ml-2 px-3 py-2 rounded border border-gray-600 bg-gray-700 text-gray-100 text-sm"
-              >
-                <option value="none">none</option>
               </select>
             </div>
           </div>
