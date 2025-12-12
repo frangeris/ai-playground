@@ -3,6 +3,71 @@ import { useState, useRef, useEffect } from "react";
 
 const models = ["gpt-4.1-2025-04-14", "o3-2025-04-16", "gpt-4o-2024-08-06"];
 
+// ThinkingBox component with expandable view and fade transitions
+function ThinkingBox({ thinkingRounds }) {
+  const [expanded, setExpanded] = useState(false);
+  const [displayedThought, setDisplayedThought] = useState("");
+  const [isTransitioning, setIsTransitioning] = useState(false);
+
+  // Filter out empty rounds and get thoughts
+  const thoughts = thinkingRounds.filter((t) => t && t.trim());
+  const currentThought = thoughts[thoughts.length - 1] || "";
+  const hasMultipleThoughts = thoughts.length > 1;
+
+  // Fade transition when current thought changes
+  useEffect(() => {
+    if (currentThought !== displayedThought) {
+      setIsTransitioning(true);
+      const timeout = setTimeout(() => {
+        setDisplayedThought(currentThought);
+        setIsTransitioning(false);
+      }, 150);
+      return () => clearTimeout(timeout);
+    }
+  }, [currentThought, displayedThought]);
+
+  if (!thoughts.length) return null;
+
+  return (
+    <div
+      className={`mb-3 p-3 bg-gray-800 border-l-2 border-yellow-500 rounded text-sm text-gray-400 italic cursor-pointer transition-all duration-200 ${
+        expanded ? "max-h-[500px]" : "max-h-32"
+      } overflow-hidden`}
+      onClick={() => setExpanded(!expanded)}
+    >
+      <div className="flex items-center justify-between text-xs text-yellow-500 font-semibold mb-1">
+        <span>Thinking {hasMultipleThoughts && `(${thoughts.length} rounds)`}</span>
+        <span className="text-gray-500">{expanded ? "▲ collapse" : "▼ expand"}</span>
+      </div>
+      {expanded ? (
+        <div className="whitespace-pre-wrap overflow-y-auto max-h-[450px]">
+          {thoughts.map((thought, idx) => (
+            <div key={idx}>
+              {idx > 0 && (
+                <div className="my-2 border-t border-gray-600 pt-2 text-xs text-gray-500">
+                  Round {idx + 1}
+                </div>
+              )}
+              {idx === 0 && thoughts.length > 1 && (
+                <div className="mb-1 text-xs text-gray-500">Round 1</div>
+              )}
+              {thought}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div
+          className={`whitespace-pre-wrap line-clamp-3 transition-opacity duration-150 ${
+            isTransitioning ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          {displayedThought || currentThought}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -94,6 +159,8 @@ function App() {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let streamedContent = "";
+      let thinkingRounds = [""]; // Array of thoughts per round
+      let currentRound = 0;
       let buffer = "";
 
       const processSSEData = (data) => {
@@ -105,6 +172,39 @@ function App() {
 
         try {
           const parsed = JSON.parse(data);
+          // Stream thinking chunks in real-time (organized by round)
+          if (parsed.thinking_chunk !== undefined) {
+            const round = parsed.thinking_round ?? currentRound;
+            // Expand array if needed
+            while (thinkingRounds.length <= round) {
+              thinkingRounds.push("");
+            }
+            thinkingRounds[round] += parsed.thinking_chunk;
+            currentRound = round;
+
+            setMessages((prev) => {
+              const updated = [...prev];
+              updated[updated.length - 1] = {
+                role: "assistant",
+                content: streamedContent,
+                thinkingRounds: [...thinkingRounds],
+              };
+              return updated;
+            });
+          }
+          // Handle complete thinking (fallback for non-streaming)
+          if (parsed.thinking) {
+            thinkingRounds[currentRound] += parsed.thinking;
+            setMessages((prev) => {
+              const updated = [...prev];
+              updated[updated.length - 1] = {
+                role: "assistant",
+                content: streamedContent,
+                thinkingRounds: [...thinkingRounds],
+              };
+              return updated;
+            });
+          }
           if (parsed.content) {
             streamedContent += parsed.content;
             setMessages((prev) => {
@@ -112,6 +212,7 @@ function App() {
               updated[updated.length - 1] = {
                 role: "assistant",
                 content: streamedContent,
+                thinkingRounds: [...thinkingRounds],
               };
               return updated;
             });
@@ -378,6 +479,9 @@ function App() {
               <div className="font-bold mb-1 text-xs uppercase">
                 {message.role}
               </div>
+              {message.thinkingRounds?.length > 0 && (
+                <ThinkingBox thinkingRounds={message.thinkingRounds} />
+              )}
               <div className="whitespace-pre-wrap break-words">
                 {message.content || JSON.stringify(message.tool_calls, null, 2)}
               </div>
